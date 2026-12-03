@@ -77,6 +77,36 @@ def test_prepare_task_configs(dataset: str | None) -> None:
     assert source.infra is not None
 
 
+@pytest.mark.parametrize(
+    ("debug", "retry", "expected"),
+    [
+        (True, False, "force"),
+        (True, True, "retry"),  # an explicit --retry overrides debug's force
+        (False, False, "cached"),
+    ],
+)
+def test_prepare_task_configs_debug_infra_mode(
+    debug: bool, retry: bool, expected: str
+) -> None:
+    """--debug runs with infra.mode='force' as documented in the CLI help."""
+    configs = prepare_task_configs(
+        ConfDict(load_default_config("eeg")),
+        ConfDict(load_yaml_config(DEFAULTS_DIR / "grid.yaml")),
+        "eeg",
+        "motor_imagery",
+        use_task_grid=False,
+        debug=debug,
+        force=False,
+        prepare=False,
+        download=False,
+        models=[None],
+        quiet=True,
+        retry=retry,
+    )
+    assert configs
+    assert all(cfg.get("infra.mode", "cached") == expected for cfg in configs)
+
+
 @pytest.mark.parametrize("cluster", [None, "auto", "slurm"])
 def test_cluster_config_wires_all_infra_clusters(
     patch_config: Callable[..., None], cluster: str | None
@@ -207,6 +237,27 @@ def _capture_assembled_experiments(
     monkeypatch.setattr("neuralbench.main.BenchmarkAggregator", _FakeAggregator)
     run_benchmark("eeg", "motor_imagery")
     return captured["experiments"]
+
+
+def test_plot_cached_does_not_force_debug_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """--plot-cached resets debug's infra.mode='force', which would retrain runs."""
+    # run_benchmark sets this under plot_cached; monkeypatch restores it after.
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+    captured: dict[str, tp.Any] = {}
+
+    class _FakeAggregator:
+        def __init__(self, experiments: list[ConfDict], **_: tp.Any) -> None:
+            captured["experiments"] = experiments
+
+        def run(self, cached_only: bool = False) -> list[dict[str, tp.Any]]:
+            captured["cached_only"] = cached_only
+            return []
+
+    monkeypatch.setattr("neuralbench.main.BenchmarkAggregator", _FakeAggregator)
+    run_benchmark("eeg", "motor_imagery", debug=True, plot_cached=True)
+    assert captured["cached_only"]
+    assert captured["experiments"]
+    assert all(cfg["infra.mode"] == "cached" for cfg in captured["experiments"])
 
 
 def test_run_benchmark_disables_wandb_when_host_blank(

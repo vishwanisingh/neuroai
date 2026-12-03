@@ -97,8 +97,14 @@ def apply_cluster(config: ConfDict, cluster: str | None) -> None:
 
 
 def _apply_debug_overlay(config: ConfDict) -> None:
-    """Apply debug-mode overrides: disable SLURM/W&B, reduce epochs and batches."""
+    """Apply debug-mode overrides: disable SLURM/W&B, reduce epochs and batches.
+
+    Also sets ``infra.mode="force"`` so a debug run re-executes after code
+    changes instead of hitting its own cache; an explicit ``retry`` applied
+    afterwards still wins.
+    """
     LOGGER.info("--- RUNNING IN DEBUG MODE ---")
+    config["infra.mode"] = "force"
     config["wandb_config"] = None
     config["infra.gpus_per_node"] = 1
     config["infra.tasks_per_node"] = 1

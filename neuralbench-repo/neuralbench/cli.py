@@ -149,6 +149,10 @@ def run_benchmark(
 
     if plot_cached:
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
+        # Plotting only reads the cache: debug's infra.mode="force" would make
+        # collecting each completed run clear and retrain it.
+        for config in configs:
+            config["infra.mode"] = "cached"
 
     from neuralbench.main import BenchmarkAggregator
 
